@@ -121,6 +121,8 @@ consumer; the fixture and SDK do not introduce Compose or UIKit-facing APIs.
 
 ## Recent Changes
 
+- Kept the independent SDK 0.1.0 consumer on its original five modules. Central verification rejects local repository overrides. See the [desktop consumer](../desktop-runtime-consumer/README.md) for standalone native verification.
+
 Fixed fresh-runner consumer validation to honor the outer offline flag while keeping SDK resolution isolated.
 
 

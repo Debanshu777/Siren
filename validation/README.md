@@ -24,4 +24,6 @@ The [quick-start model consumer](models-consumer/README.md) validates automatic 
 
 ## Recent Changes
 
+- Added the [standalone desktop consumer](desktop-runtime-consumer/README.md) for testing local and public Maven dependencies.
+
 Recorded model add-on 0.1.0 public Central delivery, candidate JAR identity and staged/public consumer verification. Historical local evidence remains unchanged.

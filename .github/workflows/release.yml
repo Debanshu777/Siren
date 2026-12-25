@@ -3,8 +3,18 @@ name: Release Siren
 on:
   workflow_dispatch:
     inputs:
+      component:
+        description: Choose the SDK or the separately tagged desktop runtime
+        type: choice
+        options: [sdk, desktop]
+        default: sdk
+        required: true
+      monthlyBytesUsed:
+        description: Current organization publishing bytes from Usage Center, rounded up. Required for publication.
+        type: string
+        required: false
       confirmVersion:
-        description: Exact stable sirenVersion in gradle.properties (main only)
+        description: Exact sirenVersion for sdk, or sirenRuntimeVersion for desktop
         type: string
         required: true
       keyProtection:
@@ -31,6 +41,8 @@ jobs:
   release:
     runs-on: macos-latest
     timeout-minutes: 90
+    env:
+      ORG_GRADLE_PROJECT_sirenReleaseComponent: ${{ inputs.component }}
     permissions:
       contents: write
     steps:
@@ -39,6 +51,18 @@ jobs:
         run: |
           echo "::error::Release dispatch must use main"
           exit 1
+      - name: Require current monthly usage before publishing
+        env:
+          USED: ${{ inputs.monthlyBytesUsed }}
+          PUBLISH: ${{ inputs.publishRelease }}
+        shell: bash
+        run: |
+          if [[ -z "$USED" && "$PUBLISH" == false ]]; then USED=0; fi
+          if [[ ! "$USED" =~ ^[0-9]+$ ]]; then
+            echo "::error::Enter the current organization-wide publishing usage in bytes."
+            exit 1
+          fi
+          echo "SIREN_PRIOR_BYTES=$USED" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -102,15 +126,21 @@ jobs:
         run: ./gradlew validatePublishedSirenConsumer --no-daemon --max-workers=1 --no-configuration-cache --console=plain
       - name: Verify packaged Desktop application construction
         run: ./gradlew :sample:desktopApp:createDistributable --no-daemon --max-workers=1 --no-configuration-cache --console=plain
-      - name: Sign all candidate publications locally without uploading
+      - name: Resolve the desktop runtime in a standalone JVM consumer before signing
+        if: inputs.component == 'desktop'
+        env:
+          RUNTIME_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./gradlew verifyDesktopRuntimeStaging --no-daemon --max-workers=1 --no-configuration-cache --console=plain
+          ./gradlew -p validation/desktop-runtime-consumer run -PruntimeVersion="$RUNTIME_VERSION" \
+            -PruntimeRepository="$GITHUB_WORKSPACE/build/staging-repository" --no-daemon --max-workers=1 --console=plain
+      - name: Check signed inventory and cumulative monthly byte budget before reserving a tag
         env:
           ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_KEY_ID }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ inputs.keyProtection == 'passphrase' && secrets.SIGNING_PASSWORD || '' }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_KEY_CONTENTS }}
         run: >-
-          ./gradlew :siren:signAndroidPublication :siren:signJvmPublication
-          :siren:signIosArm64Publication :siren:signIosSimulatorArm64Publication
-          :siren:signKotlinMultiplatformPublication
+          ./gradlew verifySelectedSirenStaging -PsirenSigningPreflight=true -PsirenMonthlyBytesUsed="$SIREN_PRIOR_BYTES"
           --no-daemon --max-workers=1 --no-configuration-cache --no-build-cache --console=plain
       - name: Recheck coordinate and tag before immutable reservation
         env:
@@ -133,23 +163,39 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_KEY_ID }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ inputs.keyProtection == 'passphrase' && secrets.SIGNING_PASSWORD || '' }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_KEY_CONTENTS }}
-        run: ./gradlew :siren:publishAndReleaseToMavenCentral --no-daemon --max-workers=1 --no-configuration-cache --console=plain
+        shell: bash
+        run: |
+          case "$ORG_GRADLE_PROJECT_sirenReleaseComponent" in
+            sdk) tasks=(:siren:publishAndReleaseToMavenCentral) ;;
+            desktop) tasks=(:siren-runtime-desktop:publishAndReleaseToMavenCentral) ;;
+            *) exit 1 ;;
+          esac
+          ./gradlew "${tasks[@]}" --no-daemon --max-workers=1 --no-configuration-cache --no-build-cache --console=plain
       - name: Verify public Central artifacts, metadata and signatures
         if: inputs.publishRelease
-        run: ./gradlew verifySirenCentralPublication --no-daemon --no-configuration-cache --console=plain
+        run: ./gradlew verifySelectedSirenDelivery --no-daemon --no-configuration-cache --console=plain
+      - name: Resolve the public desktop runtime and load its JNI libraries
+        if: inputs.publishRelease && inputs.component == 'desktop'
+        env:
+          RUNTIME_VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          ./gradlew -p validation/desktop-runtime-consumer run -PruntimeVersion="$RUNTIME_VERSION"
+          -PcentralOnly=true --refresh-dependencies --no-daemon --max-workers=1 --console=plain
       - name: Resolve Central coordinates in an independent consumer and verify JVM native, Android and iOS
-        if: inputs.publishRelease
+        if: inputs.publishRelease && inputs.component == 'sdk'
         run: ./gradlew validateCentralSirenConsumer --no-daemon --max-workers=1 --no-configuration-cache --console=plain
-      - name: Create the GitHub release only after Central consumer validation
+      - name: Create the GitHub release after delivery and applicable consumer checks
         if: inputs.publishRelease
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TITLE: ${{ steps.version.outputs.title }}
           PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
         shell: bash
         run: |
-          args=(--verify-tag --title "Siren $RELEASE_VERSION" --notes-file build/reports/release/siren-release-notes.md --generate-notes --latest)
+          args=(--verify-tag --title "$RELEASE_TITLE $RELEASE_VERSION" --notes-file build/reports/release/siren-release-notes.md)
+          if [[ "$ORG_GRADLE_PROJECT_sirenReleaseComponent" == sdk ]]; then args+=(--latest); else args+=(--latest=false); fi
           if [ -n "$PREVIOUS_TAG" ]; then args+=(--notes-start-tag "$PREVIOUS_TAG"); fi
           gh release create "$RELEASE_TAG" "${args[@]}"
           cat build/reports/release/siren-release-notes.md >> "$GITHUB_STEP_SUMMARY"
@@ -170,6 +216,7 @@ jobs:
             siren/build/reports/
             siren/build/test-results/
             siren/build/publications/
+            siren-runtime-desktop/build/publications/
             sample/desktopApp/build/compose/logs/
             ${{ runner.temp }}/siren-consumer-*/consumer/build/reports/tests/
             ${{ runner.temp }}/siren-consumer-*/consumer/build/test-results/

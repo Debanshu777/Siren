@@ -12,23 +12,32 @@ import java.io.File
 abstract class ValidatePublishedSirenConsumer : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val fixtureDirectory: DirectoryProperty
     @get:Optional @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val stagingRepository: DirectoryProperty
-    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val modelDirectory: DirectoryProperty
+    @get:Input abstract val providerOnly: Property<Boolean>
+    @get:Optional @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val modelDirectory: DirectoryProperty
     @get:Input abstract val releaseVersion: Property<String>
+    @get:Optional @get:Input abstract val runtimeVersion: Property<String>
+    @get:Input abstract val useCentralRuntime: Property<Boolean>
     @get:Input abstract val appleTargets: Property<Boolean>
     @get:Input abstract val useStagingRepository: Property<Boolean>
     @get:Input abstract val dependencyOffline: Property<Boolean>
     @get:LocalState abstract val workspaceDirectory: DirectoryProperty
     @get:OutputFile abstract val reportFile: RegularFileProperty
     init {
+        providerOnly.convention(false)
         useStagingRepository.convention(true)
+        useCentralRuntime.convention(false)
         dependencyOffline.convention(project.gradle.startParameter.isOffline)
         outputs.upToDateWhen { false }
     }
 
     @TaskAction fun verify() {
+        val core = providerOnly.get()
         val staged = useStagingRepository.get()
         val offline = dependencyOffline.get()
-        require(staged || !offline) { "Central consumer verification requires online dependency resolution" }
+        val publicRuntime = useCentralRuntime.get()
+        val runtime = if (core || releaseVersion.get() == "0.1.0") null else runtimeVersion.get()
+        require(!publicRuntime || (staged && runtime != null)) { "Public runtime verification requires a staged split SDK" }
+        require((staged && !publicRuntime) || !offline) { "Central consumer verification requires online dependency resolution" }
         val workspace = workspaceDirectory.get().asFile.canonicalFile
         val checkout = project.rootDir.canonicalFile
         require(!workspace.toPath().startsWith(checkout.toPath())) { "Consumer validation workspace must be outside the SDK checkout" }
@@ -44,18 +53,29 @@ abstract class ValidatePublishedSirenConsumer : DefaultTask() {
             val target = consumer.resolve(file.relativeTo(fixtureDirectory.get().asFile).path)
             target.parentFile.mkdirs(); file.copyTo(target)
         }
-        val repository = if (staged) workspace.resolve("repository").also {
-            stagingRepository.get().asFile.copyRecursively(it)
+        val repository = if (staged) workspace.resolve("repository").also { destination ->
+            SirenConsumerInvocation.copyStagedModules(
+                stagingRepository.get().asFile, destination, releaseVersion.get(), core, appleTargets.get(),
+                runtimeVersion = runtime, useCentralRuntime = publicRuntime,
+            )
         } else null
-        val models = workspace.resolve("models")
-        modelDirectory.get().asFile.copyRecursively(models)
+        val models = if (core) null else workspace.resolve("models").also { modelDirectory.get().asFile.copyRecursively(it) }
+        if (core) {
+            for (path in listOf("gradlew", "gradlew.bat", "gradle/wrapper")) {
+                checkout.resolve(path).copyRecursively(consumer.resolve(path))
+            }
+        }
         val wrapper = consumer.resolve(if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "gradlew")
         wrapper.setExecutable(true)
-        val tasks = buildList {
+        val tasks = if (core) listOf("verifyProviderConsumer") else buildList {
             addAll(listOf("jvmTest", "compileAndroidMain", ":androidApp:assembleDebug"))
+            if (runtime != null) add(":androidApp:verifySirenRuntimeApk")
             if (appleTargets.get()) addAll(listOf("linkDebugFrameworkIosSimulatorArm64", "linkDebugFrameworkIosArm64"))
         }
-        val command = SirenConsumerInvocation.arguments(wrapper, repository, releaseVersion.get(), models, offline) + tasks
+        val command = SirenConsumerInvocation.arguments(
+            wrapper, repository, releaseVersion.get(), models, offline,
+            runtimeVersion = runtime, useCentralRuntime = publicRuntime,
+        ) + tasks
         val process = ProcessBuilder(command).directory(consumer).redirectErrorStream(true).start()
         process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
         val exit = process.waitFor()
@@ -63,7 +83,8 @@ abstract class ValidatePublishedSirenConsumer : DefaultTask() {
             "outsideCheckout" to true, "consumerDirectory" to consumer.absolutePath,
             "repository" to (repository?.absolutePath ?: "Maven Central"), "useStagingRepository" to staged,
             "dependencyResolutionOffline" to offline,
-            "tasks" to tasks, "nativeJvmModelCheck" to true, "appleTargets" to appleTargets.get())
+            "runtimeVersion" to runtime, "runtimeFromCentral" to (runtime != null && (publicRuntime || !staged)),
+            "tasks" to tasks, "providerOnly" to core, "nativeJvmModelCheck" to !core, "appleTargets" to appleTargets.get())
         reportFile.get().asFile.apply { parentFile.mkdirs() }.writeText(GsonBuilder().setPrettyPrinting().create().toJson(report) + "\n")
         check(exit == 0) { "Relocated published-artifact consumer failed; see ${reportFile.get().asFile}" }
     }
@@ -71,18 +92,69 @@ abstract class ValidatePublishedSirenConsumer : DefaultTask() {
 
 /** Central mode deliberately has no local repository argument or offline dependency resolution. */
 object SirenConsumerInvocation {
-    fun arguments(wrapper: File, stagingRepository: File?, version: String, models: File, offline: Boolean = false): List<String> = buildList {
-        require(stagingRepository != null || !offline) { "Central consumer verification requires online dependency resolution" }
+    /** A populated workstation must expose exactly the same candidate as a fresh CI runner. */
+    fun copyStagedModules(
+        source: File, destination: File, version: String, providerOnly: Boolean, appleTargets: Boolean,
+        runtimeVersion: String? = null, useCentralRuntime: Boolean = false,
+    ) {
+        require(version.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]*"))) { "Invalid staged SDK version" }
+        val split = !providerOnly && version != "0.1.0"
+        require(!useCentralRuntime || split) { "Only the split full SDK can use a public runtime" }
+        if (split) checkRuntimeVersion(runtimeVersion)
+        val roots = when {
+            providerOnly -> listOf("siren-core")
+            version == "0.1.0" -> listOf("siren")
+            else -> listOf("siren-core", "siren")
+        }
+        val targets = buildList {
+            addAll(listOf("", "-jvm", "-android"))
+            if (appleTargets) addAll(listOf("-iosarm64", "-iossimulatorarm64"))
+        }
+        fun copy(module: String, revision: String) {
+            val path = "io/github/debanshu777/$module/$revision"
+            val files = source.resolve(path)
+            check(files.isDirectory) { "Missing staged publication: $module:$revision" }
+            check(files.copyRecursively(destination.resolve(path))) { "Could not relocate staged publication: $module:$revision" }
+        }
+        for (root in roots) for (target in targets) copy(root + target, version)
+        if (split && !useCentralRuntime) {
+            val revision = checkNotNull(runtimeVersion)
+            copy("siren-runtime-desktop", revision)
+            for (target in targets - "-jvm") copy("siren-runtime-mobile$target", revision)
+        }
+    }
+
+    private fun checkRuntimeVersion(version: String?) {
+        require(version != null && version.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]*"))) {
+            "Missing or invalid Siren runtime version"
+        }
+    }
+
+    fun arguments(
+        wrapper: File, stagingRepository: File?, version: String, models: File?, offline: Boolean = false,
+        runtimeVersion: String? = null, useCentralRuntime: Boolean = false,
+    ): List<String> = buildList {
+        val split = models != null && version != "0.1.0"
+        require(!useCentralRuntime || (stagingRepository != null && split)) { "Public runtime verification requires a staged split SDK" }
+        require(!offline || (stagingRepository != null && !useCentralRuntime)) { "Central consumer verification requires online dependency resolution" }
         add(wrapper.absolutePath)
+        // Explicit command-line selection wins over user-home and environment Gradle properties.
+        add("-PsirenCentralOnly=${stagingRepository == null}")
+        add("-PsirenRuntimeFromCentral=$useCentralRuntime")
+        if (split) {
+            checkRuntimeVersion(runtimeVersion)
+            add("-PsirenRuntimeVersion=$runtimeVersion")
+        }
         if (stagingRepository != null) {
             if (offline) add("--offline")
             add("-PsirenRepository=${stagingRepository.absolutePath}")
-        } else {
+        }
+        if (stagingRepository == null || useCentralRuntime) {
             // Revalidate repository metadata rather than accepting a prior staged-version cache.
             add("--refresh-dependencies")
         }
         addAll(listOf("--no-daemon", "--no-parallel", "--max-workers=1", "--console=plain",
-            "-Dorg.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8", "-PsirenVersion=$version",
-            "-Pnative=true", "-PmodelsDir=${models.absolutePath}"))
+            "-Dorg.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8", "-PsirenVersion=$version"))
+        if (models != null) addAll(listOf("-Pnative=true", "-PmodelsDir=${models.absolutePath}"))
     }
 }

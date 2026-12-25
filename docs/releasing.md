@@ -2,6 +2,14 @@
 
 Siren **0.1.0** is available on [Maven Central](https://central.sonatype.com/artifact/io.github.debanshu777/siren/0.1.0) with a [GitHub release](https://github.com/Debanshu777/Siren/releases/tag/v0.1.0). It was built from `75602ac` through the [release workflow](https://github.com/Debanshu777/Siren/actions/runs/45062849601). Public delivery and a separate Central-only consumer passed; see [publication evidence](../validation/central-publication-0.1.0.json). Central versions are immutable; do not rerun this upload.
 
+## Desktop runtime
+
+The manual **Release Siren** workflow on main accepts `component=desktop`. This selects only `io.github.debanshu777:siren-runtime-desktop` at `sirenRuntimeVersion`, with tag `runtime-desktop-vVERSION` and [separate release notes](runtime-changelog.md). The published SDK 0.1.0 is immutable. Keep its dependency unchanged.
+
+1. Read organization usage in [Usage Center](https://central.sonatype.com/publishing/usage). Check files and releases too. Enter the current month's release size in bytes, rounding up, in `monthlyBytesUsed`. The guard adds signed files and checksum allowances and rejects totals of 80,000,000 bytes or more.
+2. Run a nonpublishing preflight with `component=desktop`, `confirmVersion=0.1.0`, the configured key protection and `publishRelease=false`. Review the reports and signed inventory. The [standalone JVM consumer](../validation/desktop-runtime-consumer/README.md) loads native libraries from local staging.
+3. Only when authorized, recheck usage and run on the same reviewed main commit with `publishRelease=true`. The workflow rechecks the tag and coordinate, reserves the tag, deploys only desktop, verifies all public files and runs the standalone consumer exclusively against Central before creating a GitHub release. If a step fails after tag reservation, inspect delivery and deployment status before taking any recovery action.
+
 ## Signing-only verification
 
 The manual [Check signing secrets](../.github/workflows/signing-check.yml) workflow uses an isolated [Gradle probe](../validation/signing-check/README.md), the saved signing secrets and your full public fingerprint. It verifies a signature against the published public key without publishing Siren. Maven credential presence is checked; authentication is not tested. Select `passphrase` for a protected key or explicitly `unprotected` for a key without one. Unprotected mode ignores `SIGNING_PASSWORD` and supplies an empty password to Gradle. Run this check after adding or rotating signing secrets. A green result does not waive the native redistribution or SDK artifact gates.
@@ -78,6 +86,8 @@ Both the workflow and direct Central Gradle commands depend on the redistributio
 Inspect the uploaded reports and Central Portal deployment before retrying. A reserved tag or an already published coordinate deliberately stops a fresh release attempt. Central versions are immutable: do not overwrite or relabel published bytes. If upload succeeded but public delivery or release creation failed, verify the existing version and finish that release rather than uploading a replacement. Use a new version when the artifact itself must change.
 
 ## Recent Changes
+
+- Added independent desktop runtime signing, budget enforcement and public JVM verification.
 
 Published model add-on 0.1.0 through its independent guarded workflow, including public delivery and Central-only plugin-ID consumer validation.
 

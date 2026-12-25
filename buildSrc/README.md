@@ -39,6 +39,8 @@ The desktop sample's `:sample:desktopApp:stageDesktopModels` task uses `prepareS
 
 ## Recent Changes
 
+- Added checks for a separate desktop release, including signed inventory, exact runtime ownership and the cumulative monthly byte budget.
+
 Fixed fresh-runner consumer validation to honor the outer offline flag while keeping SDK resolution isolated.
 
 

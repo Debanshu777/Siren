@@ -13,6 +13,7 @@ import java.util.zip.ZipOutputStream
 
 /** The license inventory is separate from the SDK's own MIT license and from sample models. */
 object NativeRedistributionNotices {
+    const val sourceAvailabilityPath = "META-INF/siren/SOURCE-AVAILABILITY.txt"
     fun artifacts(manifest: JsonObject): List<SpeechArtifact> =
         manifest["redistribution"].asJsonObject["notices"].asJsonArray.map { SpeechArtifact(it.asJsonObject) }
 
@@ -24,7 +25,7 @@ object NativeRedistributionNotices {
             SpeechArtifacts.copyFile(fetch(notice), output.resolve(SpeechArtifacts.relative(notice.destination).toString()))
         }
         manifest["redistribution"].asJsonObject["source_availability"]?.asJsonObject?.let { source ->
-            val notice = output.resolve("META-INF/siren/SOURCE-AVAILABILITY.txt")
+            val notice = output.resolve(sourceAvailabilityPath)
             notice.parentFile.mkdirs()
             notice.writeText(source["text"].asString, Charsets.UTF_8)
             require(SpeechArtifacts.sha256(notice) == source["sha256"].asString) { "Source availability notice checksum mismatch" }

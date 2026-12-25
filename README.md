@@ -106,6 +106,8 @@ See [Android](sample/androidApp/README.md), [iOS](sample/iosApp/README.md) and [
 
 ## Recent Changes
 
+- Prepared [standalone desktop runtime packaging](siren-runtime-desktop/README.md). Apps using SDK 0.1.0 keep their current dependency.
+
 Published the [model add-on 0.1.0](https://github.com/Debanshu777/Siren/releases/tag/models-v0.1.0) with SDK/default-model setup and a whole-bundle opt-out. The [release checks](https://github.com/Debanshu777/Siren/actions/runs/45073444409) verified signed Central delivery, public plugin-ID resolution, native inference, Android/JVM packaging, both iOS links and Xcode resource copying. Core SDK 0.1.0 remains unchanged.
 
 ## License

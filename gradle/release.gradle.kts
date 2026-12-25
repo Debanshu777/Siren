@@ -1,10 +1,23 @@
 import java.io.File
 
+val selectedComponent = SirenComponent.fromId(providers.gradleProperty("sirenReleaseComponent").orElse("sdk").get())
+require(selectedComponent != SirenComponent.MOBILE) { "Mobile publishing is unavailable in this checkout" }
+val runtimePin = providers.gradleProperty("sirenRuntimeVersion")
+
+// Check the resolved graph, including task exclusions, before the publishing plugin can register
+// either local repository for upload. Ordinary staging and the separate model plugin are unaffected.
+gradle.taskGraph.whenReady {
+    SirenReleaseChecks.requireCompleteCentralPublication(allTasks.filter { it.enabled }.mapTo(mutableSetOf()) { it.path }, selectedComponent)
+}
+
 tasks.register<ValidateSirenRelease>("validateSirenRelease") {
     group = "publishing"
     description = "Validate main-only stable version, unpublished coordinate/tag and curated release notes"
     propertiesFile.set(layout.projectDirectory.file("gradle.properties"))
-    changelogFile.set(layout.projectDirectory.file("CHANGELOG.md"))
+    component.set(selectedComponent)
+    runtimeVersion.set(runtimePin)
+    publicationVersion.set(providers.gradleProperty(selectedComponent.versionKey))
+    changelogFile.set(layout.projectDirectory.file(if (selectedComponent == SirenComponent.SDK) "CHANGELOG.md" else "docs/runtime-changelog.md"))
     confirmVersion.set(providers.gradleProperty("confirmVersion").orElse(providers.environmentVariable("CONFIRM_VERSION")).orElse(""))
     branchRef.set(providers.environmentVariable("GITHUB_REF").orElse(providers.gradleProperty("releaseRef")).orElse(""))
     repository.set(providers.environmentVariable("GITHUB_REPOSITORY").orElse("Debanshu777/Siren"))
@@ -15,14 +28,46 @@ tasks.register<ValidateSirenRelease>("validateSirenRelease") {
     metadataFile.set(layout.buildDirectory.file("reports/release/version.json"))
 }
 
-tasks.register<VerifySirenCentralPublication>("verifySirenCentralPublication") {
-    group = "publishing"
-    description = "Verify public delivery of all Siren KMP artifacts, sources, documentation and signatures"
-    releaseVersion.set(providers.gradleProperty("sirenVersion"))
-    attempts.set(90)
-    pauseSeconds.set(20)
-    reportFile.set(layout.buildDirectory.file("reports/release/central-delivery.json"))
+// Each release has a disjoint inventory. SDK staging can also build the runtime for local consumers,
+// but only the selected publications are budgeted, signed for deployment and uploaded to Central.
+fun stagingCheck(part: SirenComponent): String = when (part) {
+    SirenComponent.SDK -> "verifySirenStagedPublication"
+    SirenComponent.MOBILE -> "verifyMobileRuntimeStaging"
+    SirenComponent.DESKTOP -> "verifyDesktopRuntimeStaging"
 }
+fun deliveryCheck(part: SirenComponent): String = when (part) {
+    SirenComponent.SDK -> "verifySirenCentralPublication"
+    SirenComponent.MOBILE -> "verifyMobileRuntimeDelivery"
+    SirenComponent.DESKTOP -> "verifyDesktopRuntimeDelivery"
+}
+
+for (part in listOf(SirenComponent.SDK, SirenComponent.DESKTOP)) {
+    val prefix = if (part == SirenComponent.SDK) "" else "${part.id}-"
+    tasks.register<VerifySirenStagedPublication>(stagingCheck(part)) {
+        group = "verification"
+        description = "Check the inventory and monthly publishing budget for ${part.title}"
+        val modules = if (part == SirenComponent.SDK) listOf("siren") else part.projects
+        dependsOn(modules.map { ":${it}:publishAllPublicationsToStagingRepository" })
+        stagingRepository.set(layout.buildDirectory.dir("staging-repository"))
+        component.set(part)
+        runtimeVersion.set(runtimePin)
+        releaseVersion.set(providers.gradleProperty(part.versionKey))
+        requireSignatures.set(providers.gradleProperty("sirenSigningPreflight").map { it.toBooleanStrict() }.orElse(false))
+        priorBytes.set(providers.gradleProperty("sirenMonthlyBytesUsed").map { it.toLong() }.orElse(0L))
+        reportFile.set(layout.buildDirectory.file("reports/release/${prefix}staged-delivery.json"))
+    }
+    tasks.register<VerifySirenCentralPublication>(deliveryCheck(part)) {
+        group = "publishing"
+        description = "Verify public delivery of the signed ${part.title} publication"
+        component.set(part)
+        releaseVersion.set(providers.gradleProperty(part.versionKey))
+        attempts.set(90)
+        pauseSeconds.set(20)
+        reportFile.set(layout.buildDirectory.file("reports/release/${prefix}central-delivery.json"))
+    }
+}
+tasks.register("verifySelectedSirenStaging") { dependsOn(stagingCheck(selectedComponent)) }
+tasks.register("verifySelectedSirenDelivery") { dependsOn(deliveryCheck(selectedComponent)) }
 
 tasks.register<ValidatePublishedSirenConsumer>("validateCentralSirenConsumer") {
     group = "verification"

@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "SirenProject"
-include(":siren", ":sample:composeApp", ":sample:androidApp", ":sample:desktopApp")
+include(":siren", ":siren-runtime-desktop", ":sample:composeApp", ":sample:androidApp", ":sample:desktopApp")
