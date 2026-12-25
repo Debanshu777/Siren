@@ -6,4 +6,6 @@ The [release process](../docs/releasing.md#desktop-runtime) verifies the package
 
 ## Recent Changes
 
+- [Desktop runtime 0.1.0](https://github.com/Debanshu777/Siren/releases/tag/runtime-desktop-v0.1.0) is available on [Maven Central](https://central.sonatype.com/artifact/io.github.debanshu777/siren-runtime-desktop/0.1.0). The [release evidence](../validation/desktop-runtime-publication-0.1.0.json) covers all five signed files.
+
 - Added a separate desktop release with its own version, tag and monthly size check.

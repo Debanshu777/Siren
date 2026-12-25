@@ -4,10 +4,12 @@ Siren **0.1.0** is available on [Maven Central](https://central.sonatype.com/art
 
 ## Desktop runtime
 
+[Desktop runtime 0.1.0](https://github.com/Debanshu777/Siren/releases/tag/runtime-desktop-v0.1.0) was published on 25 December 2026. The [release workflow](https://github.com/Debanshu777/Siren/actions/runs/51770438511) verified all ten public files and loaded both libraries in a Central-only consumer. The [verification record](../validation/desktop-runtime-publication-0.1.0.json) includes SHA-256 hashes and signature results. Reuse this version. Do not upload it again.
+
 The manual **Release Siren** workflow on main accepts `component=desktop`. This selects only `io.github.debanshu777:siren-runtime-desktop` at `sirenRuntimeVersion`, with tag `runtime-desktop-vVERSION` and [separate release notes](runtime-changelog.md). The published SDK 0.1.0 is immutable. Keep its dependency unchanged.
 
 1. Read organization usage in [Usage Center](https://central.sonatype.com/publishing/usage). Check files and releases too. Enter the current month's release size in bytes, rounding up, in `monthlyBytesUsed`. The guard adds signed files and checksum allowances and rejects totals of 80,000,000 bytes or more.
-2. Run a nonpublishing preflight with `component=desktop`, `confirmVersion=0.1.0`, the configured key protection and `publishRelease=false`. Review the reports and signed inventory. The [standalone JVM consumer](../validation/desktop-runtime-consumer/README.md) loads native libraries from local staging.
+2. Run a nonpublishing preflight with `component=desktop`, `confirmVersion` set to the next unpublished runtime version, the configured key protection and `publishRelease=false`. Review the reports and signed inventory. The [standalone JVM consumer](../validation/desktop-runtime-consumer/README.md) loads native libraries from local staging.
 3. Only when authorized, recheck usage and run on the same reviewed main commit with `publishRelease=true`. The workflow rechecks the tag and coordinate, reserves the tag, deploys only desktop, verifies all public files and runs the standalone consumer exclusively against Central before creating a GitHub release. If a step fails after tag reservation, inspect delivery and deployment status before taking any recovery action.
 
 ## Signing-only verification
@@ -87,7 +89,7 @@ Inspect the uploaded reports and Central Portal deployment before retrying. A re
 
 ## Recent Changes
 
-- Added independent desktop runtime signing, budget enforcement and public JVM verification.
+- Verified desktop runtime 0.1.0 delivery, signatures and public JVM resolution.
 
 Published model add-on 0.1.0 through its independent guarded workflow, including public delivery and Central-only plugin-ID consumer validation.
 

@@ -1,0 +1,74 @@
+{
+  "coordinate": "io.github.debanshu777:siren-runtime-desktop:0.1.0",
+  "tag": "runtime-desktop-v0.1.0",
+  "commit": "dc8ae086d7ed0aa16b61f9cd463461b509c9e3c7",
+  "githubRelease": "https://github.com/Debanshu777/Siren/releases/tag/runtime-desktop-v0.1.0",
+  "githubReleasePublishedAt": "2026-12-25T10:53:07Z",
+  "repository": "https://repo.maven.apache.org/maven2/io/github/debanshu777/siren-runtime-desktop/0.1.0/",
+  "ci": "https://github.com/Debanshu777/Siren/actions/runs/51765203964",
+  "signedPreflight": "https://github.com/Debanshu777/Siren/actions/runs/51765269080/attempts/2",
+  "releaseWorkflow": "https://github.com/Debanshu777/Siren/actions/runs/51770438511",
+  "verification": {
+    "signedBudgetBytesWithChecksumAllowance": 60451199,
+    "publicFilesWithoutChecksums": 10,
+    "publicBytesWithoutChecksums": 60448519,
+    "publicFilesReturnedHttp200": true,
+    "allFiveDetachedSignaturesVerified": true,
+    "expectedPublicKey": "signing-check-verification.json#expectedFingerprint",
+    "jarMatchesLocalReleaseStaging": true,
+    "centralOnlyConsumer": "Passed on GitHub and on macOS arm64 with a dependency refresh. Loaded sherpa-onnx 2.0.1 and ONNX Runtime 1.28.2.",
+    "scope": "Desktop only. The existing SDK and model plugin are unchanged. The mobile runtime and new SDK were not published."
+  },
+  "files": [
+    {
+      "name": "siren-runtime-desktop-0.1.0-javadoc.jar",
+      "bytes": 835,
+      "sha256": "1ae468eef47c12747ded54eadfbbe6065b8a016e494f70307cdde63cd3082cf3"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0-javadoc.jar.asc",
+      "bytes": 801,
+      "sha256": "e6b50d3d4b1504b7a62554d27eed71e2fbf63e4bf1ed0bef616de7b8235d6572"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0-sources.jar",
+      "bytes": 3008,
+      "sha256": "f595bc10e5db543506f74d487c2ac9df4e8c00d13d746103c192e22137aab475"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0-sources.jar.asc",
+      "bytes": 801,
+      "sha256": "d2fb3c9156fdd1e11976938a633aadf7f968e2a803fe8c00108b5fd540e417f0"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0.jar",
+      "bytes": 60436059,
+      "sha256": "fad7844a114e9e8429a7de3266ce516b306f5e4a77c1c906ac6543f4dd57d7fb"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0.jar.asc",
+      "bytes": 801,
+      "sha256": "75035ada1bf42c538cea513c75973fa88669024ebf4296e16873dae1dbf70324"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0.module",
+      "bytes": 2766,
+      "sha256": "ec8334d8371eb94aa120fd2d615dcf5a877a16b041061d934f1ae128466f5a5b"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0.module.asc",
+      "bytes": 801,
+      "sha256": "879fb8ae5b916841d47929cdc97854778c771c3fca3d38eaa2a3e5eaca5247ee"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0.pom",
+      "bytes": 1846,
+      "sha256": "7e27d9f9af2168e7bdd73c9fcb13575b5847041f45f43ac9c340908aaeeadac7"
+    },
+    {
+      "name": "siren-runtime-desktop-0.1.0.pom.asc",
+      "bytes": 801,
+      "sha256": "25c317dae2075e36eaf174a6593e56598210959f188c2494e9af752ead3c915e"
+    }
+  ]
+}
